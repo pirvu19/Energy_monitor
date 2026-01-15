@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="HttpClientEndpointsTabState">
+    <option name="requestToText" value="&lt;CachedHttpClientTabRequests&gt;&#10;  &lt;entry key=&quot;56fccafe95a84902c72d335f106c3341e67330f4&quot; value=&quot;###&amp;#10;GET http://localhost:8082/api/device/getAll&quot; /&gt;&#10;  &lt;entry key=&quot;688142eabf24641d792cb9c817755228cfe7434d&quot; value=&quot;###&amp;#10;POST http://localhost:8081/api/user/devices/create&amp;#10;Content-Type: application/json&amp;#10;&amp;#10;&amp;quot;&amp;quot;&quot; /&gt;&#10;  &lt;entry key=&quot;ed0572de080a1c9ccee974385fa2e7475031be73&quot; value=&quot;###&amp;#10;GET http://localhost:8082/api/device/myDevices&quot; /&gt;&#10;  &lt;entry key=&quot;1d062aedb9fff596674c48f51f2b3aa74260f8b4&quot; value=&quot;###&amp;#10;POST http://localhost:8082/api/device/create&amp;#10;Content-Type: application/json&amp;#10;&amp;#10;{&amp;#10;  &amp;quot;id&amp;quot;: 0,&amp;#10;  &amp;quot;name&amp;quot;: &amp;quot;&amp;quot;,&amp;#10;  &amp;quot;maxConsumption&amp;quot;: 0,&amp;#10;  &amp;quot;userId&amp;quot;: 0&amp;#10;}&quot; /&gt;&#10;&lt;/CachedHttpClientTabRequests&gt;" />
+  </component>
+</project>

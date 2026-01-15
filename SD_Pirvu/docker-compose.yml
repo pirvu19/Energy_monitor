@@ -1,0 +1,194 @@
+
+
+services:
+  # -------------------- TRAEFIK (reverse proxy + dashboard) --------------------
+  traefik:
+    image: traefik:v3
+    container_name: traefik
+    command:
+      - "--api.insecure=true"
+      - "--api.dashboard=true"
+      - "--providers.docker=true"
+      - "--providers.docker.endpoint=unix:///var/run/docker.sock"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - //var/run/docker.sock:/var/run/docker.sock
+
+
+    networks:
+      - energy-network
+
+
+  #---------------RabbitMQ------------
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"   # port pentru aplicații
+      - "15672:15672" # UI web de management
+    networks:
+      - energy-network
+
+  # -------------------- MYSQL --------------------
+  mysql:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./init-db:/docker-entrypoint-initdb.d
+    networks:
+      - energy-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # -------------------- USER SERVICE --------------------
+  user-service:
+    build: ./m1
+    depends_on:
+      mysql:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.user.rule=Host(`localhost`) && (PathPrefix(`/user`) || PathPrefix(`/swagger-ui`) || PathPrefix(`/api-docs`))"
+      - "traefik.http.services.user.loadbalancer.server.port=8081"
+      - "traefik.http.middlewares.strip-user.stripPrefix.prefixes=/user"
+      - "traefik.http.middlewares.strip-user.stripPrefix.forceSlash=false"
+      - "traefik.http.routers.user.middlewares=strip-user"
+      - "traefik.http.routers.user.entrypoints=web"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/mydb1?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT=org.hibernate.dialect.MySQL8Dialect
+      - SPRING_JWT_SECRET=U29tZVN1cGVyU2VjcmV0S2V5MTIzNDU2U29tZVN1cGVyU2VjcmV0S2V5
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - energy-network
+
+  # -------------------- DEVICE SERVICE --------------------
+  device-service:
+    build: ./Device
+    depends_on:
+      mysql:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.device.rule=Host(`localhost`) && PathPrefix(`/api/device`)"
+      - "traefik.http.services.device.loadbalancer.server.port=8082"
+#      - "traefik.http.middlewares.strip-device.stripPrefix.prefixes=/api/device"
+#      - "traefik.http.routers.device.middlewares=strip-device"
+      - "traefik.http.routers.device.entrypoints=web"
+
+    environment:
+#      - DB_IP=mysql
+#      - DB_PORT=3306
+#      - DB_USER=root
+#      - DB_PASSWORD=
+#      - DB_DBNAME=mydb2
+      - SPRING_JWT_SECRET=U29tZVN1cGVyU2VjcmV0S2V5MTIzNDU2U29tZVN1cGVyU2VjcmV0S2V5
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/mydb2?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT=org.hibernate.dialect.MySQL8Dialect
+
+    networks:
+      - energy-network
+
+  # -------------------- AUTH SERVICE --------------------
+  auth-service:
+    build: ../../AuthService
+    depends_on:
+      mysql:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=Host(`localhost`) && (PathPrefix(`/auth`) || PathPrefix(`/swagger-ui`) || PathPrefix(`/api-docs`))"
+      - "traefik.http.services.auth.loadbalancer.server.port=8083"
+      - "traefik.http.routers.auth.entrypoints=web"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/mydb1?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_JWT_SECRET=U29tZVN1cGVyU2VjcmV0S2V5MTIzNDU2U29tZVN1cGVyU2VjcmV0S2V5
+
+
+    networks:
+      - energy-network
+
+  #---------------MONITORING---------
+  monitoring-service:
+    build: ./monitoring-service
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+    labels:
+      - "traefik.enable=true"
+
+      # Router
+      - "traefik.http.routers.energy-monitor.rule=Host(`localhost`) && PathPrefix(`/api/consumption`)"
+      - "traefik.http.routers.energy-monitor.entrypoints=web"
+
+      # Service
+      - "traefik.http.services.energy-monitor.loadbalancer.server.port=8084"
+
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/mydb3
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=
+      - SPRING_PROFILES_ACTIVE=docker
+
+    networks:
+      - energy-network
+
+  #---------------COMMUNICATION---------
+  communication-service:
+    build: ./communication-service
+    ports:
+      - "8085:8085"
+    environment:
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+    depends_on:
+      rabbitmq:
+        condition: service_started
+    networks:
+      - energy-network
+
+  # -------------------- FRONTEND --------------------
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        REACT_APP_API_BASE_URL: http://localhost
+    ports:
+      - "3000:80"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost
+    depends_on:
+      - traefik
+    networks:
+      - energy-network
+
+
+# -------------------- NETWORK --------------------
+networks:
+  energy-network:
+    driver: bridge
